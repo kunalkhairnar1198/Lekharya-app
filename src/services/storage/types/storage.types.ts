@@ -23,6 +23,8 @@ export interface SyncQueueItem {
   entityType: SyncEntityType;
   entityId: string;
   operation: SyncOperation;
+  // Server-side id, needed for deletes because the local record is already gone.
+  serverId?: string;
   createdAt: string;
   retryCount: number;
   status: "pending" | "processing" | "failed";

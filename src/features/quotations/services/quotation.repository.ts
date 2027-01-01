@@ -123,3 +123,49 @@ export async function updateQuotation(
     },
   );
 }
+
+/**
+ * Deletes a quotation locally and keeps the sync queue consistent:
+ * - Never reached the server: drop its queued work, so nothing is uploaded.
+ * - Already on the server (or mid-upload): replace queued work with a delete.
+ */
+export async function deleteQuotation(id: string): Promise<void> {
+  await db.transaction("rw", db.quotations, db.syncQueue, async () => {
+    const existingQuotation = await db.quotations.get(id);
+
+    if (!existingQuotation) {
+      throw new Error("Quotation not found");
+    }
+
+    const queuedItems = await db.syncQueue
+      .where("entityId")
+      .equals(id)
+      .filter((item) => item.entityType === "quotation")
+      .toArray();
+
+    // A "processing" item may already have reached the server, so leave it alone.
+    const isUploading = queuedItems.some((item) => item.status === "processing");
+    const removableIds = queuedItems
+      .filter((item) => item.status !== "processing")
+      .map((item) => item.id);
+
+    await db.syncQueue.bulkDelete(removableIds);
+
+    if (existingQuotation.serverId || isUploading) {
+      const queueItem: SyncQueueItem = {
+        id: crypto.randomUUID(),
+        entityType: "quotation",
+        entityId: id,
+        operation: "delete",
+        serverId: existingQuotation.serverId,
+        createdAt: new Date().toISOString(),
+        retryCount: 0,
+        status: "pending",
+      };
+
+      await db.syncQueue.add(queueItem);
+    }
+
+    await db.quotations.delete(id);
+  });
+}

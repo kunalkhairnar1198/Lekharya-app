@@ -1,8 +1,11 @@
-import type { JSX, ReactNode } from 'react'
-import { ArrowLeft, Pencil } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { useState, type JSX, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Pencil, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { toast } from 'sonner'
+
 import { Badge } from '@/components/ui/badge'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -15,7 +18,8 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
-import { useQuotation } from '../hooks/use-quotations'
+import { DeleteQuotationDialog } from '../components/delete-quotation-dialog'
+import { quotationKeys, useDeleteQuotation, useQuotation } from '../hooks/use-quotations'
 import type { QuotationRecord } from '../types/quotation-record.types'
 import { calculateQuotation } from '../utils/quotation-calculations'
 import {
@@ -31,7 +35,7 @@ export function QuotationDetailsPage(): JSX.Element {
   if (isPending) {
     return (
       <StatusMessage>
-        <p className="text-muted-foreground text-sm">Loading quotation...</p>
+        <p className="text-sm text-muted-foreground">Loading quotation...</p>
       </StatusMessage>
     )
   }
@@ -40,7 +44,7 @@ export function QuotationDetailsPage(): JSX.Element {
     return (
       <StatusMessage>
         <h2 className="font-semibold text-destructive">Unable to load quotation</h2>
-        <p className="mt-2 text-muted-foreground text-sm">
+        <p className="mt-2 text-sm text-muted-foreground">
           {error instanceof Error ? error.message : 'An unexpected error occurred.'}
         </p>
       </StatusMessage>
@@ -51,7 +55,7 @@ export function QuotationDetailsPage(): JSX.Element {
     return (
       <StatusMessage>
         <h2 className="font-semibold">Quotation not found</h2>
-        <p className="mt-2 text-muted-foreground text-sm">
+        <p className="mt-2 text-sm text-muted-foreground">
           It may have been deleted, or the link is incorrect.
         </p>
         <Link
@@ -74,21 +78,41 @@ interface QuotationDetailsProps {
 function QuotationDetails({ quotation }: QuotationDetailsProps): JSX.Element {
   const calculation = calculateQuotation(quotation)
   const { customer } = quotation
+  const reference = formatQuotationReference(quotation)
+
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const deleteMutation = useDeleteQuotation()
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+
+  async function handleDelete(): Promise<void> {
+    try {
+      await deleteMutation.mutateAsync(quotation.id)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Unable to delete quotation')
+      return
+    }
+
+    toast.success(`${reference} deleted`)
+    await navigate('/quotations', { replace: true })
+    // Clear the cached details only after leaving the page, so it never shows "not found".
+    queryClient.removeQueries({ queryKey: quotationKeys.detail(quotation.id), exact: true })
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap justify-between items-start gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <Link
             to="/quotations"
             aria-label="Back to quotations"
             className={buttonVariants({ variant: 'ghost', size: 'icon' })}
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="h-5 w-5" />
           </Link>
           <div>
-            <h1 className="font-bold text-2xl">{formatQuotationReference(quotation)}</h1>
-            <p className="text-muted-foreground text-sm">{quotation.projectName}</p>
+            <h1 className="text-2xl font-bold">{reference}</h1>
+            <p className="text-sm text-muted-foreground">{quotation.projectName}</p>
           </div>
         </div>
 
@@ -105,10 +129,23 @@ function QuotationDetails({ quotation }: QuotationDetailsProps): JSX.Element {
             <Pencil className="h-4 w-4" />
             Edit Quotation
           </Link>
+          <Button variant="destructive" onClick={() => setIsDeleteOpen(true)}>
+            <Trash2 className="h-4 w-4" />
+            Delete
+          </Button>
         </div>
       </div>
 
-      <div className="gap-6 grid lg:grid-cols-2">
+      <DeleteQuotationDialog
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        reference={reference}
+        customerName={customer.name}
+        isDeleting={deleteMutation.isPending}
+        onConfirm={() => void handleDelete()}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Customer</CardTitle>
@@ -169,7 +206,7 @@ function QuotationDetails({ quotation }: QuotationDetailsProps): JSX.Element {
                       <TableCell className="text-right">
                         {formatQuotationCurrency(item.rate)}
                       </TableCell>
-                      <TableCell className="font-medium text-right">
+                      <TableCell className="text-right font-medium">
                         {formatQuotationCurrency(item.amount)}
                       </TableCell>
                     </TableRow>
@@ -189,7 +226,7 @@ function QuotationDetails({ quotation }: QuotationDetailsProps): JSX.Element {
         )
       })}
 
-      <div className="gap-6 grid lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Notes &amp; terms</CardTitle>
@@ -210,9 +247,9 @@ function QuotationDetails({ quotation }: QuotationDetailsProps): JSX.Element {
             <SummaryRow label="Taxable amount" amount={calculation.taxableAmount} />
             <SummaryRow label={`GST (${calculation.gstRate}%)`} amount={calculation.gstAmount} />
             <Separator />
-            <div className="flex justify-between items-center">
+            <div className="flex items-center justify-between">
               <span className="font-semibold">Grand total</span>
-              <span className="font-bold text-xl">
+              <span className="text-xl font-bold">
                 {formatQuotationCurrency(calculation.grandTotal)}
               </span>
             </div>
@@ -220,7 +257,7 @@ function QuotationDetails({ quotation }: QuotationDetailsProps): JSX.Element {
         </Card>
       </div>
 
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         Created {formatDateTime(quotation.createdAt)} · Last updated{' '}
         {formatDateTime(quotation.updatedAt)}
       </p>
@@ -229,14 +266,14 @@ function QuotationDetails({ quotation }: QuotationDetailsProps): JSX.Element {
 }
 
 function StatusMessage({ children }: { children: ReactNode }): JSX.Element {
-  return <div className="bg-white p-10 border rounded-xl text-center">{children}</div>
+  return <div className="rounded-xl border bg-white p-10 text-center">{children}</div>
 }
 
 function DetailRow({ label, value }: { label: string; value: string | undefined }): JSX.Element {
   return (
     <div className="flex justify-between gap-4 text-sm">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium text-right">{value?.trim() ? value : '—'}</dd>
+      <dd className="text-right font-medium">{value?.trim() ? value : '—'}</dd>
     </div>
   )
 }
@@ -254,7 +291,7 @@ function TextBlock({ label, text }: { label: string; text: string | undefined })
   return (
     <div>
       <p className="font-medium">{label}</p>
-      <p className="mt-1 text-muted-foreground whitespace-pre-line">
+      <p className="mt-1 whitespace-pre-line text-muted-foreground">
         {text?.trim() ? text : 'None added.'}
       </p>
     </div>
