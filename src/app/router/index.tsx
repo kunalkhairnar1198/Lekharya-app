@@ -5,10 +5,11 @@ import { AppLayout } from "@/app/layouts/app-layout";
 
 import { DashboardPage } from "@/features/dashboard/pages/dashboard-page";
 import { QuotationsPage } from "@/features/quotations/pages/quotations-page";
+import { QuotationDetailsPage } from "@/features/quotations/pages/quotation-details-page";
 import { BillsPage } from "@/features/bills/pages/bills-page";
 import { CustomersPage } from "@/features/customers/pages/customers-page";
 import { SettingsPage } from "@/features/settings/pages/settings-page";
-
+import { QuotationEditPage } from "@/features/quotations/pages/quotation-edit-page";
 export const router = createBrowserRouter([
   {
     path: "/",
@@ -31,8 +32,12 @@ export const router = createBrowserRouter([
         element: <QuotationsPage />,
       },
       {
+        path: "quotations/:id",
+        element: <QuotationDetailsPage />,
+      },
+      {
         path: "quotations/:id/edit",
-        element: <QuotationsPage />,
+        element: <QuotationEditPage />,
       },
       {
         path: "bills",

@@ -1,6 +1,7 @@
 
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Plus } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -16,30 +17,25 @@ import {
 
 import { QuotationForm } from "../components/quotation-form";
 import type { ValidatedQuotationFormValues } from "../types/quotation-form.types";
-import { createQuotation, getAllQuotations } from "../services/quotation.repository";
+import { quotationKeys, useQuotations } from "../hooks/use-quotations";
+import { createQuotation } from "../services/quotation.repository";
 import { calculateQuotation } from "../utils/quotation-calculations";
-
-const quotationQueryKey = ["quotations"];
-
-const currencyFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 2,
-});
+import {
+  formatQuotationCurrency,
+  formatQuotationReference,
+} from "../utils/quotation-format";
 
 export function QuotationsPage() {
   const [showForm, setShowForm] = useState(false);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const {
     data: quotations = [],
     isPending,
     isError,
     error,
-  } = useQuery({
-    queryKey: quotationQueryKey,
-    queryFn: getAllQuotations,
-  });
+  } = useQuotations();
 
   async function handleCreateQuotation(
     data: ValidatedQuotationFormValues,
@@ -47,7 +43,7 @@ export function QuotationsPage() {
     await createQuotation(data);
 
     await queryClient.invalidateQueries({
-      queryKey: quotationQueryKey,
+      queryKey: quotationKeys.all,
     });
 
     setShowForm(false);
@@ -145,9 +141,20 @@ export function QuotationsPage() {
                 const calculation = calculateQuotation(quotation);
 
                 return (
-                  <TableRow key={quotation.id}>
+                  <TableRow
+                    key={quotation.id}
+                    onClick={() => navigate(`/quotations/${quotation.id}`)}
+                    className="cursor-pointer"
+                  >
                     <TableCell className="font-medium">
-                      LOCAL-{quotation.id.slice(0, 8).toUpperCase()}
+                      {/* The link gives keyboard and screen-reader access; the row click is a mouse shortcut. */}
+                      <Link
+                        to={`/quotations/${quotation.id}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="hover:underline underline-offset-4"
+                      >
+                        {formatQuotationReference(quotation)}
+                      </Link>
                     </TableCell>
 
                     <TableCell>
@@ -164,7 +171,7 @@ export function QuotationsPage() {
                     <TableCell>{quotation.quotationDate}</TableCell>
 
                     <TableCell className="font-medium text-right">
-                      {currencyFormatter.format(calculation.grandTotal)}
+                      {formatQuotationCurrency(calculation.grandTotal)}
                     </TableCell>
 
                     <TableCell>

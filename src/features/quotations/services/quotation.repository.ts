@@ -50,3 +50,76 @@ export async function getQuotationById(
 ): Promise<QuotationRecord | undefined> {
   return db.quotations.get(id);
 }
+
+
+
+export async function updateQuotation(
+  id: string,
+  data: ValidatedQuotationFormValues,
+): Promise<QuotationRecord> {
+  const now = new Date().toISOString();
+
+  return db.transaction(
+    "rw",
+    db.quotations,
+    db.syncQueue,
+    async () => {
+      const existingQuotation = await db.quotations.get(id);
+
+      if (!existingQuotation) {
+        throw new Error("Quotation not found");
+      }
+
+      const updatedQuotation: QuotationRecord = {
+        ...existingQuotation,
+        ...data,
+        id,
+        createdAt: existingQuotation.createdAt,
+        updatedAt: now,
+        syncStatus: "pending",
+      };
+
+      await db.quotations.put(updatedQuotation);
+
+      const pendingCreate = await db.syncQueue
+        .where("entityId")
+        .equals(id)
+        .filter(
+          (item) =>
+            item.entityType === "quotation" &&
+            item.operation === "create" &&
+            item.status === "pending",
+        )
+        .first();
+
+      if (!pendingCreate) {
+        const pendingUpdate = await db.syncQueue
+          .where("entityId")
+          .equals(id)
+          .filter(
+            (item) =>
+              item.entityType === "quotation" &&
+              item.operation === "update" &&
+              item.status === "pending",
+          )
+          .first();
+
+        if (!pendingUpdate) {
+          const queueItem: SyncQueueItem = {
+            id: crypto.randomUUID(),
+            entityType: "quotation",
+            entityId: id,
+            operation: "update",
+            createdAt: now,
+            retryCount: 0,
+            status: "pending",
+          };
+
+          await db.syncQueue.add(queueItem);
+        }
+      }
+
+      return updatedQuotation;
+    },
+  );
+}
