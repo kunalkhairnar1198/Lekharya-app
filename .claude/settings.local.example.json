@@ -1,0 +1,13 @@
+{
+  "_comment": "Copy this to settings.local.json (git-ignored). Personal overrides only — never list a teammate's paths or commands here.",
+  "permissions": {
+    "allow": [
+      "Bash(npx eslint *)",
+      "Bash(npx tsc *)",
+      "Bash(git add *)",
+      "Bash(git status)",
+      "Bash(git diff *)"
+    ]
+  },
+  "enabledMcpjsonServers": []
+}

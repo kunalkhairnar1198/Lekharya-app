@@ -1,0 +1,39 @@
+{
+  "model": "claude-sonnet-5",
+  "permissions": {
+    "allow": [
+      "Read(src/**)",
+      "Read(public/**)",
+      "Read(package.json)",
+      "Read(tsconfig*.json)",
+      "Read(.claude/**)",
+      "Read(CLAUDE.md)",
+      "Read(README.md)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(node_modules/**)",
+      "Read(dist/**)",
+      "Read(build/**)",
+      "Read(coverage/**)",
+      "Read(*.log)"
+    ]
+  },
+  "context": {
+    "includeFiles": [
+      "CLAUDE.md",
+      "package.json"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": ".claude/hooks/check-context-size.sh" }
+        ]
+      }
+    ]
+  }
+}
